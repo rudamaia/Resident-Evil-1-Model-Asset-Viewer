@@ -26,3 +26,17 @@ node server.js
 <img width="1905" height="926" alt="image" src="https://github.com/user-attachments/assets/eabb69e7-7f34-4f66-9b9d-5a5ec3953f14" />
 <img width="1908" height="923" alt="image" src="https://github.com/user-attachments/assets/9b275f82-b8f7-466a-baeb-1476eefa1495" />
 <img width="1905" height="915" alt="image" src="https://github.com/user-attachments/assets/1730aedf-8bf0-4271-8b8a-c0a5fff39aca" />
+
+## Export All ZIP (fork feature)
+
+Load your own RE1 PSX `.bin` disc image, then click **Export All ZIP** next to the Prev/Next controls. The browser processes supported assets locally and downloads one archive containing:
+
+- `characters/*.glb`, `enemies/*.glb`: textured rigid-skinned meshes with the parsed PSX bone hierarchy and animation clips.
+- `items/*.glb`: static textured meshes.
+- `textures/*.png`: decoded TIM textures.
+- `backgrounds/*/screen_###.png`: decoded BSS background frames when supported by the experimental decoder.
+- `manifest.json`: asset paths, clip indices, detected motion labels, conversion errors, and unsupported disc entries.
+
+**Important limitations:** The EMD rig uses rigid one-bone-per-vertex skinning suitable for a generic skeleton, not a retargetable Humanoid rig. Animation timestamps assume 30 FPS; movement labels are heuristic. Original PSX root offsets are preserved as metadata but are not applied as root-motion animation. The viewer itself dynamically recenters animated geometry each frame, whereas the GLB uses a stable bind space; compare results in Unity and adjust if necessary. This exporter has not been validated against a real game disc or a Unity importer yet. `.glb` is a glTF 2.0 file; importing it into Unity may require a glTF importer such as UnityGLTF. All bytes stay in your browser until the download; no disc data is uploaded. The ZIP uses the uncompressed ZIP32 format and may consume substantial browser memory. For large images, failures are recorded in `manifest.json` instead of stopping the rest of the export.
+
+Only decoded formats currently recognized by the viewer are exported. This does not export every proprietary resource stored on the disc.
