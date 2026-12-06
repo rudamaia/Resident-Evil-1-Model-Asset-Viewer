@@ -43,6 +43,7 @@
         "EMD meshes use rigid one-joint-per-vertex skinning and Generic-style skeletal animation.",
         "Clip labels describe detected motion, not verified in-game actions.",
         "Root motion from PSX pose offsets is retained as metadata only; it is not applied as translation tracks.",
+        "EMD geometry with no matching animated bone is preserved as static, auxiliary rigid joints and listed in staticUnmappedObjects.",
         "BSS frames are experimental decodes; unsupported frames are reported in errors.",
         "No original disc assets are stored or uploaded by this website.",
       ],
@@ -74,6 +75,14 @@
               meshVertices: model.vertices.length / 3,
               rigged: !!model.emdSource,
               boneCount: model.emdSource?.skeleton?.positions.length || 0,
+              // The original viewer keeps objects without a matching skeleton
+              // entry static; those are exported using auxiliary rigid joints.
+              staticUnmappedObjects: model.emdSource
+                ? [...new Set(model.emdSource.rawObjects
+                    .filter((part) => part.triangleCount > 0 &&
+                      part.objectIndex >= model.emdSource.skeleton.relpos.length)
+                    .map((part) => part.objectIndex))]
+                : [],
               animationClips: (model.animations || []).map((clip, clipIndex) => ({
                 index: clipIndex,
                 frames: clip.frames.length,
@@ -283,16 +292,33 @@
     if (assignment.length !== model.vertices.length / 3) {
       throw new Error("Bone-to-triangle mapping does not match mesh geometry");
     }
-    if (assignment.some((bone) => bone >= boneCount)) {
-      throw new Error("EMD contains geometry without a matching bone");
+    // EMD meshes sometimes contain more geometric parts than animated bones.
+    // The viewer draws these parts without applying a bone transform.
+    // Preserve that behavior with one stationary auxiliary joint per such
+    // part rather than rejecting the entire character or enemy.
+    const unmappedObjects = [...new Set(
+      assignment.filter((objectIndex) => objectIndex >= boneCount),
+    )].sort((a, b) => a - b);
+    const jointCount = boneCount + unmappedObjects.length;
+    if (jointCount > 65535) {
+      throw new Error("EMD requires too many rigid joints");
     }
-
-    const joints = boneCount < 256
+    const auxiliaryJoints = new Map(
+      unmappedObjects.map((objectIndex, index) => [objectIndex, boneCount + index]),
+    );
+    const joints = jointCount <= 256
       ? new Uint8Array(assignment.length * 4)
       : new Uint16Array(assignment.length * 4);
     const weights = new Float32Array(assignment.length * 4);
     for (let i = 0; i < assignment.length; i++) {
-      joints[i * 4] = assignment[i];
+      const objectIndex = assignment[i];
+      const joint = objectIndex < boneCount
+        ? objectIndex
+        : auxiliaryJoints.get(objectIndex);
+      if (!Number.isInteger(joint) || joint >= jointCount) {
+        throw new Error("Unable to assign EMD geometry to a rigid joint");
+      }
+      joints[i * 4] = joint;
       weights[i * 4] = 1;
     }
     attributes.JOINTS_0 = writer.accessor(joints, "VEC4", 34962);
@@ -338,7 +364,20 @@
       });
       return index;
     });
-    const bindInverse = new Float32Array(boneCount * 16);
+    // Extra geometry is not driven by the PSX pose table. Keep it fixed in
+    // model space with identity bind transforms, but expose each part as its
+    // own joint so it can be inspected or attached properly in Unity later.
+    for (const objectIndex of unmappedObjects) {
+      const nodeIndex = gltf.nodes.length;
+      gltf.nodes.push({
+        name: "UnmappedPart_" + String(objectIndex).padStart(2, "0"),
+        extras: { sourceObjectIndex: objectIndex, animated: false },
+      });
+      gltf.nodes[0].children.push(nodeIndex);
+      jointNodeIndices.push(nodeIndex);
+    }
+    gltf.extras.staticUnmappedObjects = unmappedObjects;
+    const bindInverse = new Float32Array(jointCount * 16);
     for (let bone = 0; bone < boneCount; bone++) {
       const parent = skeleton.parents[bone];
       const nodeIndex = jointNodeIndices[bone];
@@ -361,12 +400,22 @@
       ], start);
     }
 
+    for (let bone = boneCount; bone < jointCount; bone++) {
+      bindInverse.set([
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1,
+      ], bone * 16);
+    }
+
     gltf.skins = [{
       name: "PSX Rigid Skeleton",
       joints: jointNodeIndices,
-      skeleton: jointNodeIndices[skeleton.parents.findIndex((parent) => parent < 0) >= 0
-        ? skeleton.parents.findIndex((parent) => parent < 0)
-        : 0],
+      // ModelRoot is the common ancestor when auxiliary static joints exist.
+      skeleton: unmappedObjects.length
+        ? 0
+        : jointNodeIndices[Math.max(0, skeleton.parents.findIndex((parent) => parent < 0))],
       inverseBindMatrices: writer.accessor(bindInverse, "MAT4"),
     }];
     modelNode.skin = 0;
