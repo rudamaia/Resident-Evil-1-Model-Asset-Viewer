@@ -1,0 +1,4 @@
+node_modules/
+*.tmp
+*.tmp.mp4
+catalog-output/

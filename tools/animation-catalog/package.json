@@ -1,0 +1,17 @@
+{
+  "name": "retro-animation-catalog",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test catalog.test.mjs",
+    "catalog": "node catalog.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0",
+    "playwright": "1.55.0"
+  }
+}

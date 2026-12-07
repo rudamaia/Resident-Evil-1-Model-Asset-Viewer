@@ -1,0 +1,65 @@
+<!doctype html><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x24282d);
+scene.add(new THREE.HemisphereLight(0xffffff,0x666666,2.0));
+const light=new THREE.DirectionalLight(0xffffff,2.3);light.position.set(3,6,5);scene.add(light);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(1); renderer.outputColorSpace=THREE.SRGBColorSpace;
+let model,mixer,gltf,action,clip,bounds,side=192;
+const loader=new GLTFLoader(), camera=new THREE.OrthographicCamera();
+function reset(){if(mixer){mixer.stopAllAction();if(clip)mixer.uncacheClip(clip)}action=null;clip=null}
+function dispose(){
+  reset();
+  if(!model)return;
+  mixer.uncacheRoot(model);scene.remove(model);
+  const g=new Set(),m=new Set(),t=new Set(),sk=new Set();
+  model.traverse(o=>{if(o.geometry)g.add(o.geometry);if(o.material)for(const v of [].concat(o.material))m.add(v);if(o.skeleton)sk.add(o.skeleton)});
+  for(const mat of m){for(const v of Object.values(mat))if(v?.isTexture)t.add(v);mat.dispose()}
+  for(const tex of t){tex.dispose();tex.source?.data?.close?.()}
+  for(const geo of g)geo.dispose();for(const s of sk)s.dispose();
+  model=null;mixer=null;gltf=null;renderer.renderLists.dispose();
+}
+function pose(t){
+  // Reset playback time for every sample. Clamped LoopOnce preserves the final key.
+  action.reset().setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();
+  mixer.setTime(Math.max(0,Math.min(t,clip.duration)));model.updateMatrixWorld(true);
+  model.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.update()});
+}
+function viewAt(axis){
+  const center=bounds.getCenter(new THREE.Vector3()),sz=bounds.getSize(new THREE.Vector3()),radius=Math.max(sz.x,sz.y,sz.z,0.01)*0.72;
+  camera.left=-radius;camera.right=radius;camera.top=radius;camera.bottom=-radius;
+  camera.near=radius*0.01;camera.far=radius*20;
+  camera.position.copy(center).addScaledVector(axis,radius*4);camera.up.set(0,1,0);camera.lookAt(center);camera.updateProjectionMatrix();
+  renderer.render(scene,camera);
+}
+function prepare(index,size,samples){
+  reset();clip=gltf.animations[index];if(!clip)throw new Error('Animation index absent in renderer: '+index);
+  action=mixer.clipAction(clip);action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
+  side=size;renderer.setSize(side,side,false);
+  bounds=new THREE.Box3();
+  for(let i=0;i<samples;i++){
+    pose(clip.duration*i/Math.max(1,samples-1));
+    // Exact deformed bounds at sampled times; avoid relying on bind-pose bounding boxes.
+    bounds.union(new THREE.Box3().setFromObject(model,true));
+  }
+  if(bounds.isEmpty()||!Number.isFinite(bounds.min.x+bounds.max.x))throw new Error('No finite renderable geometry');
+  return clip.duration;
+}
+const directions=[new THREE.Vector3(0,0,1),new THREE.Vector3(1,0,0)];
+function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+function paint(t,ctx,x,y,vertical){
+  pose(t);for(let k=0;k<2;k++){viewAt(directions[k]);ctx.drawImage(renderer.domElement,x+(vertical?0:k*side),y+(vertical?k*side:0));}
+}
+window.catalogRenderer={
+  async load(url){dispose();gltf=await loader.loadAsync(url);model=gltf.scene;scene.add(model);mixer=new THREE.AnimationMixer(model);return {clips:gltf.animations.length}},
+  prepare,
+  sheet(frames){const c=canvas(side*frames,side*2),ctx=c.getContext('2d');
+    for(let i=0;i<frames;i++)paint(clip.duration*i/Math.max(1,frames-1),ctx,i*side,0,true);
+    return c.toDataURL('image/png').split(',')[1]},
+  frame(t){const c=canvas(side*2,side),ctx=c.getContext('2d');paint(t,ctx,0,0,false);return c.toDataURL('image/png').split(',')[1]},
+  dispose
+};
+</script>
