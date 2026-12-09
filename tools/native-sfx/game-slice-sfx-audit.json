@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "repository": "rudamaia/evilintheresidence",
+  "commit": "dd5483f105e867dfbc1320dbdf250f4ec4b4fbbe",
+  "fileCount": 21,
+  "distinctGitBlobs": 15,
+  "bytes": 197947,
+  "status": "existing-manually-supplied-assets-preserved",
+  "files": [
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_berreta_magin.ogg",
+      "bytes": 7518,
+      "gitBlob": "6bab7ab98894c5a28de5290544a44718deb74988"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_berreta_magout.ogg",
+      "bytes": 7037,
+      "gitBlob": "2bbf15bda5cdb30b7fb58d31ec98776ad4921d38"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_bronco.ogg",
+      "bytes": 19178,
+      "gitBlob": "5a5003a3000599bb9adab74c14c8087ab8b94bb4"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_carpet_1.ogg",
+      "bytes": 9812,
+      "gitBlob": "ff7d302e2806e978d9e9bc95ef8bb2dea32e47d2"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_carpet_2.ogg",
+      "bytes": 9812,
+      "gitBlob": "ff7d302e2806e978d9e9bc95ef8bb2dea32e47d2"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_equip.ogg",
+      "bytes": 9794,
+      "gitBlob": "f76d444bffd8b37fa15facc3292a7725fc312373"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_ground_floor_1.ogg",
+      "bytes": 9212,
+      "gitBlob": "4a9c8cded662b62a0f6912652ff65356fddc3732"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_ground_floor_2.ogg",
+      "bytes": 9212,
+      "gitBlob": "4a9c8cded662b62a0f6912652ff65356fddc3732"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_hand.ogg",
+      "bytes": 6842,
+      "gitBlob": "ece60d7327e9effc88c69f31014a8d6187fc83e7"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_ladder_1.ogg",
+      "bytes": 13396,
+      "gitBlob": "44948744cef7b5b2470c4fa68b009e4878ebeec7"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_ladder_2.ogg",
+      "bytes": 13396,
+      "gitBlob": "44948744cef7b5b2470c4fa68b009e4878ebeec7"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_left.ogg",
+      "bytes": 6547,
+      "gitBlob": "d3ec2f6ee79517d78dc6b0e61fe3f90b9dbac012"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_shotgun_pump.ogg",
+      "bytes": 6452,
+      "gitBlob": "5de069ad7a177a6aed8c7219cc0b9824666560ba"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_shotgun_shell_in.ogg",
+      "bytes": 4993,
+      "gitBlob": "02c7be62163061b6ace2fe58156757a2bfebd3d5"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_tile_floor_1.ogg",
+      "bytes": 9572,
+      "gitBlob": "9e0139c7544d3efe1d010b6798c20dff812c76c5"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_tile_floor_2.ogg",
+      "bytes": 9572,
+      "gitBlob": "9e0139c7544d3efe1d010b6798c20dff812c76c5"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_wooden_floor_1.ogg",
+      "bytes": 10752,
+      "gitBlob": "05887fbba6a13070856e39542979edf200c1c072"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_wooden_floor_2.ogg",
+      "bytes": 10752,
+      "gitBlob": "05887fbba6a13070856e39542979edf200c1c072"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_wooden_stairs_1.ogg",
+      "bytes": 10334,
+      "gitBlob": "b7de9e353f00e5d19740cc2e1339c18644a81893"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1_wooden_stairs_2.ogg",
+      "bytes": 10334,
+      "gitBlob": "b7de9e353f00e5d19740cc2e1339c18644a81893"
+    },
+    {
+      "path": "Assets/Residence/LocalRE1/SFX/re1mute.ogg",
+      "bytes": 3430,
+      "gitBlob": "f69e63a9f4c3b5a1aa68a6dbca15235530130a16"
+    }
+  ]
+}
