@@ -175,7 +175,7 @@ export function exportEmw(baseBytes,character,emw,identity,{fps=30}={}) {
     writer.json.animations.push(animation);record.name=animation.name;record.status='exported';
   }
   assert(writer.json.animations.length>0,'EMW bank contains no nonempty clips');
-  const provenance={format:'RE1 native EMW export v1',sourceWeapon:`PSX/PLAYERS/${identity.id}.EMW`,sourceCharacter:`PSX/ENEMY/${identity.characterId}.EMD`,sourceEmwSha256:emw.sha256,sourceEmdSha256:character.sha256,baseGlbSha256:sha256(baseBytes),attachmentBone:14,unitScale,removedHandTriangles,sourceTimingApplied:false,previewFps:fps,visualReview:'pending'};
+  const provenance={format:'RE1 native EMW export v1',sourceWeapon:`PSX/PLAYERS/${identity.id}.EMW`,sourceCharacter:`PSX/ENEMY/${identity.characterId}.EMD`,sourceEmwSha256:emw.sha256,sourceEmdSha256:character.sha256,baseGlbSha256:sha256(baseBytes),attachmentBone:14,unitScale,removedHandTriangles,skeletonBinding:'source-character-rig',emwFrameOffset:emw.frameOffset,emwJointOffset:emw.jointOffset,embeddedSkeleton:emw.embeddedSkeleton,sourceTimingApplied:false,previewFps:fps,visualReview:'pending'};
   writer.json.extras={...writer.json.extras,...provenance};
   const native=new GlbWriter(),nativeMesh=weaponMesh(native,emw,character,identity,unitScale);
   native.json.nodes=[{name:`${identity.id}_NativeWeapon`,mesh:nativeMesh}];native.json.scenes=[{nodes:[0]}];native.json.scene=0;native.json.extras={...provenance,usage:'Attach at original Bone_14 with identity local transform; replace original joint14 body geometry'};

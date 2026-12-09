@@ -35,6 +35,28 @@ export function communityAction(suffix, index) {
   return null;
 }
 
+function parseSkeleton(b,emrOffset,frameOffset,jointOffset,jointCount,limit,label) {
+  const jointEnd=emrOffset+frameOffset;
+  range(b,emrOffset+8,jointCount*6,`${label} joint positions`,jointEnd);
+  range(b,emrOffset+jointOffset,jointCount*4,`${label} joint table`,jointEnd);
+  range(b,jointEnd,0,`${label} skeleton end`,limit);
+  const relpos=[], parents=Array(jointCount).fill(-1), children=Array.from({length:jointCount},()=>[]);
+  for (let i=0;i<jointCount;i++) {
+    relpos.push([0,1,2].map(axis=>i16(b,emrOffset+8+i*6+axis*2)));
+    const entry=emrOffset+jointOffset+i*4, count=u16(b,entry), start=emrOffset+jointOffset+u16(b,entry+2);
+    range(b,start,count,`${label} children`,jointEnd);
+    for (let j=0;j<count;j++) {
+      const child=b[start+j];
+      if (child>=jointCount || child===i || parents[child]!==-1 || child===0) fail(`Invalid ${label} skeleton child or multiple parents`);
+      parents[child]=i; children[i].push(child);
+    }
+  }
+  const seen=new Set();
+  function visit(i) { if (seen.has(i)) fail(`Cyclic ${label} skeleton`); seen.add(i); children[i].forEach(visit); }
+  visit(0); if(seen.size!==jointCount) fail(`Disconnected ${label} skeleton`);
+  return {relpos,parents,children};
+}
+
 export function parseCharacterEmd(input) {
   const b = Buffer.from(input), footer=b.length-20;
   // bio-lib GetDataPtr has six logical pointers, but entry 0 is implicit.
@@ -46,24 +68,7 @@ export function parseCharacterEmd(input) {
   const jointOffset=u16(b,emrOffset), frameOffset=u16(b,emrOffset+2), jointCount=u16(b,emrOffset+4), frameStride=u16(b,emrOffset+6);
   if (jointCount !== 15) fail(`Unsupported RE1 player skeleton: ${jointCount} joints (expected 15)`);
   if (frameOffset === 8) fail('Character EMD has no skeleton; cannot bind EMW');
-  const jointEnd=emrOffset+frameOffset;
-  range(b,emrOffset+8,jointCount*6,'EMD joint positions',jointEnd);
-  range(b,emrOffset+jointOffset,jointCount*4,'EMD joint table',jointEnd);
-  range(b,jointEnd,0,'EMD skeleton end',eddOffset);
-  const relpos=[], parents=Array(jointCount).fill(-1), children=Array.from({length:jointCount},()=>[]);
-  for (let i=0;i<jointCount;i++) {
-    relpos.push([0,1,2].map(axis=>i16(b,emrOffset+8+i*6+axis*2)));
-    const entry=emrOffset+jointOffset+i*4, count=u16(b,entry), start=emrOffset+jointOffset+u16(b,entry+2);
-    range(b,start,count,'EMD children',jointEnd);
-    for (let j=0;j<count;j++) {
-      const child=b[start+j];
-      if (child>=jointCount || child===i || parents[child]!==-1 || child===0) fail('Invalid EMD skeleton child or multiple parents');
-      parents[child]=i; children[i].push(child);
-    }
-  }
-  const seen=new Set();
-  function visit(i) { if (seen.has(i)) fail('Cyclic EMD skeleton'); seen.add(i); children[i].forEach(visit); }
-  visit(0); if(seen.size!==jointCount) fail('Disconnected EMD skeleton');
+  const {relpos,parents,children}=parseSkeleton(b,emrOffset,frameOffset,jointOffset,jointCount,eddOffset,'EMD');
   return {sha256:sha256(b),jointCount,relpos,parents,children,frameStride,emrOffset,eddOffset,tmdOffset,timOffset,footerOffset:footer,texture:parseTim(b,timOffset,footer)};
 }
 
@@ -76,8 +81,13 @@ export function parseEmw(input, character) {
   const jointOffset=u16(b,0), frameOffset=u16(b,2), jointCount=u16(b,4), frameStride=u16(b,6);
   if (jointCount!==character.jointCount) fail(`EMW joint count ${jointCount} does not match character ${character.jointCount}`);
   if (frameStride<12+jointCount*6 || frameStride>4096) fail('Invalid EMW pose stride');
-  if (frameOffset!==8) fail('Unsupported EMW embedded skeleton: expected skeleton-free weapon bank');
-  if (jointOffset!==0 && jointOffset!==8) fail('Unexpected EMW joint-table offset in skeleton-free bank');
+  let embeddedSkeleton=null;
+  if (frameOffset!==8) {
+    embeddedSkeleton=parseSkeleton(b,0,frameOffset,jointOffset,jointCount,eddOffset,'EMW');
+    if(embeddedSkeleton.parents.some((p,i)=>p!==character.parents[i])) fail('EMW embedded skeleton topology does not match character');
+    embeddedSkeleton.positionsMatchCharacter=embeddedSkeleton.relpos.every((p,i)=>p.every((v,a)=>v===character.relpos[i][a]));
+  }
+  // When pFrames==8 there is no joint table; pJoint is unused, as in OpenEMR.
   range(b,frameOffset,frameStride,'EMW first pose',eddOffset);
   const headerLength=u16(b,eddOffset+2);
   if (headerLength<4 || headerLength%4 || headerLength>4096) fail('Invalid EMW EDD header size');
@@ -100,7 +110,7 @@ export function parseEmw(input, character) {
     // Keep empty headers at their native index; callers may skip emitting a zero-key glTF animation.
     clips.push({index,frames,speed});
   }
-  return {sha256:sha256(b),jointCount,frameStride,frameOffset,eddOffset,tmdOffset,footerOffset:footer,clips,poses,objects:parseTmd(b,tmdOffset,footer)};
+  return {sha256:sha256(b),jointCount,jointOffset,frameStride,frameOffset,eddOffset,tmdOffset,footerOffset:footer,embeddedSkeleton,clips,poses,objects:parseTmd(b,tmdOffset,footer)};
 }
 
 export function parseTmd(b,offset,limit=b.length) {

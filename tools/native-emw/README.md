@@ -55,7 +55,7 @@ Native EDD frame references encode a low16 pose index and high16 timing/speed wo
 
 Weapon mesh coordinates inherit the exact character normalization, validated against the source EMD joint positions, parent graph and GLB bone order. Native weapon polygons use their actual CLUT and texture page within the character TIM, with bounds checks. Character body triangles belonging to joint14 are removed in the derivative armed preview to avoid duplicate hands. Original source GLBs remain unchanged.
 
-The initial implementation supports the skeleton-free 15-joint RE1 weapon EMR, single native weapon object, and textured lit triangle/quad TMD primitives. It rejects unsupported variants instead of silently dropping geometry. It does not retarget incompatible skeletons, generate new motion, synthesize fingers/IK, or assign Wesker a nonexistent W4 bank. PC bonus W08/W18 presence must be checked against the actual input; they are absent from the known USA PSX import manifest.
+The implementation supports embedded or omitted 15-joint RE1 weapon skeletons, a single native weapon object, and textured lit triangle/quad TMD primitives. The real USA banks contain embedded skeletons. Their tables are decoded and checked for compatible topology; rest-offset differences are retained in the manifest. Following bio-lib `OpenWeapon`, playback stays bound to the matching original character skeleton rather than replacing its bind positions. Unsupported variants fail instead of silently dropping geometry. It does not retarget incompatible skeletons, generate new motion, synthesize fingers/IK, or assign Wesker a nonexistent W4 bank. PC bonus W08/W18 presence must be checked against the actual input; they are absent from the known USA PSX import manifest.
 
 ## Verification
 

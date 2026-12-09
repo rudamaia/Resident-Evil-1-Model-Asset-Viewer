@@ -49,6 +49,15 @@ function isoFixture(emd,emw,raw=false) {
   if(!raw)return logical;const output=Buffer.alloc(26*2352);for(let i=0;i<26;i++)logical.copy(output,i*2352+24,i*2048,(i+1)*2048);return output;
 }
 
+function embeddedFixture() {
+  const f=fixture(),emr=f.emd.readUInt32LE(f.emd.length-16),frameOffset=f.emd.readUInt16LE(emr+2),extra=frameOffset-8;
+  const emw=Buffer.alloc(f.emw.length+extra);
+  f.emw.copy(emw,0,0,8);f.emd.copy(emw,8,emr+8,emr+frameOffset);f.emw.copy(emw,frameOffset,8);
+  emw.writeUInt16LE(f.emd.readUInt16LE(emr),0);emw.writeUInt16LE(frameOffset,2);
+  emw.writeUInt32LE(f.we+extra,emw.length-8);emw.writeUInt32LE(f.wt+extra,emw.length-4);
+  return {...f,emw,we:f.we+extra,wt:f.wt+extra,poly:f.poly+extra};
+}
+
 test('native headers retain clip indices, source timing words and source pose offsets',()=>{
   const f=fixture(),character=parseCharacterEmd(f.emd),emw=parseEmw(f.emw,character);
   assert.equal(character.jointCount,15);assert.equal(emw.clips.length,15);assert.deepEqual(emw.clips[4],{index:4,frames:[],speed:[]});assert.equal(emw.clips[5].index,5);assert.deepEqual(emw.clips[6].speed,[1,2]);assert.equal(emw.poses.get(1).offset[0],9);
@@ -61,6 +70,22 @@ test('EMD and EMW payloads end at their stored five-word and two-word footers',(
   assert.throws(()=>parseCharacterEmd(oversized),/TIM image block: out of bounds/);
   const oversizedPrimitive=Buffer.from(f.emw);oversizedPrimitive[f.poly+1]++;
   assert.throws(()=>parseEmw(oversizedPrimitive,c),/TMD primitive payload: out of bounds/);
+});
+test('embedded EMW skeleton is validated while matching character rig remains authoritative',()=>{
+  const f=embeddedFixture(),c=parseCharacterEmd(f.emd),w=parseEmw(f.emw,c);
+  assert.equal(w.frameOffset,172);assert.equal(w.embeddedSkeleton.positionsMatchCharacter,true);
+  assert.deepEqual(w.embeddedSkeleton.parents,c.parents);assert.deepEqual(w.clips[6].speed,[1,2]);
+  assert.deepEqual(w.poses.get(1).angles[14],[0,0,1024]);
+  const changedOffsets=Buffer.from(f.emw);changedOffsets.writeInt16LE(33,8+6);
+  const different=parseEmw(changedOffsets,c),out=exportEmw(f.base,c,different,weaponIdentity('W03.EMW'));
+  assert.equal(out.manifest.embeddedSkeleton.positionsMatchCharacter,false);
+  assert.equal(out.manifest.skeletonBinding,'source-character-rig');
+  assert.deepEqual(readGlb(out.characterGlb).json.nodes[3].translation,readGlb(f.base).json.nodes[3].translation);
+  const bad=Buffer.from(f.emw);bad.writeUInt16LE(0xffff,0);assert.throws(()=>parseEmw(bad,c),/EMW joint table: out of bounds/);
+  const disconnected=Buffer.from(f.emw);disconnected.writeUInt16LE(13,w.jointOffset);assert.throws(()=>parseEmw(disconnected,c),/Disconnected EMW skeleton/);
+  const otherTopology=Buffer.from(f.emw);otherTopology.writeUInt16LE(13,w.jointOffset);otherTopology.set([1,...Array.from({length:12},(_,i)=>i+3)],w.jointOffset+60);
+  otherTopology.writeUInt16LE(1,w.jointOffset+4);otherTopology.writeUInt16LE(73,w.jointOffset+6);otherTopology[w.jointOffset+73]=2;
+  assert.throws(()=>parseEmw(otherTopology,c),/topology does not match/);
 });
 test('community names are scoped to bank type and file prefix',()=>{
   assert.equal(communityAction(3,14),'Reload');assert.equal(communityAction(7,14),null);assert.equal(communityAction(1,7),'FireUp');assert.equal(communityAction(5,14),'Fire');assert.equal(communityAction(8,6),null);assert.equal(weaponIdentity('PSX/PLAYERS/W23.EMW').characterId,'CHAR12');assert.throws(()=>weaponIdentity('W43.EMW'),/Unsupported character/);
@@ -89,7 +114,7 @@ test('TIM page and CLUT coordinates retain texture origin and reject missing pal
 });
 test('CLI reads both 2048 ISO and raw Mode2 BIN; malformed inputs produce explicit partial-failure manifest',async()=>{
   const root=await mkdtemp(path.join(tmpdir(),'re1-native-emw-'));try{
-    const f=fixture(),bases=path.join(root,'bases');await mkdir(bases);await writeFile(path.join(bases,'CHAR10.glb'),f.base);
+    const f=embeddedFixture(),bases=path.join(root,'bases');await mkdir(bases);await writeFile(path.join(bases,'CHAR10.glb'),f.base);
     for(const raw of [false,true]) {
       const discPath=path.join(root,raw?'source.bin':'source.iso');await writeFile(discPath,isoFixture(f.emd,f.emw,raw));
       const reader=openDisc(discPath);try{assert.equal(reader.entries.length,2);assert.deepEqual(reader.read(reader.entries.find(e=>/EMW/.test(e.path))),f.emw);}finally{reader.close();}
