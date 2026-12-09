@@ -195,7 +195,12 @@ export function textureUv(texture,[u,v],page) {
 }
 
 export function psxQuaternion(angles) {
+  // Native RotMatrix composes Rx * Ry * Rz (column-vector convention).
+  // PSn00bSDK libpsn00b/include/psxgte.h documents the full matrix;
+  // bio-lib Common/bio_model.cpp::DrawFrame uses the same native order.
+  // Conjugate by the character export basis diag(-1,-1,+1): negate X/Y.
+  // The browser exporter's old Rz * Ry * Rx only agrees on single-axis poses.
   const [x,y,z]=[-angles[0]*Math.PI/4096,-angles[1]*Math.PI/4096,angles[2]*Math.PI/4096];
   const sx=Math.sin(x),cx=Math.cos(x),sy=Math.sin(y),cy=Math.cos(y),sz=Math.sin(z),cz=Math.cos(z);
-  return [sx*cy*cz-cx*sy*sz,cx*sy*cz+sx*cy*sz,cx*cy*sz-sx*sy*cz,cx*cy*cz+sx*sy*sz];
+  return [sx*cy*cz+cx*sy*sz,cx*sy*cz-sx*cy*sz,cx*cy*sz+sx*sy*cz,cx*cy*cz-sx*sy*sz];
 }

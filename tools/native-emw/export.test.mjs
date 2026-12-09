@@ -5,11 +5,38 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {parseCharacterEmd,parseEmw,weaponIdentity,communityAction,textureUv,texturePixels} from './decode.mjs';
+import {parseCharacterEmd,parseEmw,weaponIdentity,communityAction,textureUv,texturePixels,psxQuaternion} from './decode.mjs';
 import {GlbWriter,readGlb,readAccessor,exportEmw} from './export.mjs';
 import {openDisc} from './iso.mjs';
 
 // Completely synthetic binary records, containing no source game data.
+test('native compound-axis rotations match the PSX matrix acting on basis vectors',()=>{
+  // Independent matrix reference from PSn00bSDK's RotMatrix definition.
+  // Apply Z, then Y, then X to a column vector; conjugate the input/output
+  // vectors by the export coordinate basis. This must catch reversed order.
+  function reference(angles,vector) {
+    const [x,y,z]=angles.map(a=>a*Math.PI*2/4096),[a,b,c]=[-vector[0],-vector[1],vector[2]];
+    const rz=[Math.cos(z)*a-Math.sin(z)*b,Math.sin(z)*a+Math.cos(z)*b,c];
+    const ry=[Math.cos(y)*rz[0]+Math.sin(y)*rz[2],rz[1],-Math.sin(y)*rz[0]+Math.cos(y)*rz[2]];
+    const rx=[ry[0],Math.cos(x)*ry[1]-Math.sin(x)*ry[2],Math.sin(x)*ry[1]+Math.cos(x)*ry[2]];
+    return [-rx[0],-rx[1],rx[2]];
+  }
+  function rotate([x,y,z,w],[a,b,c]) {
+    const t=[2*(y*c-z*b),2*(z*a-x*c),2*(x*b-y*a)];
+    return [a+w*t[0]+y*t[2]-z*t[1],b+w*t[1]+z*t[0]-x*t[2],c+w*t[2]+x*t[1]-y*t[0]];
+  }
+  for(const angles of [[0,0,0],[1024,0,0],[0,1024,0],[0,0,1024],[512,1024,0],[424,881,-346],[-173,293,1181],[4511,-7982,8653]]) {
+    const q=psxQuaternion(angles);
+    assert.ok(Math.abs(q.reduce((n,v)=>n+v*v,0)-1)<1e-12);
+    for(const vector of [[1,0,0],[0,1,0],[0,0,1],[.2,-.7,1.3]]) {
+      const expected=reference(angles,vector),actual=rotate(q,vector);
+      actual.forEach((value,i)=>assert.ok(Math.abs(value-expected[i])<1e-12,JSON.stringify({angles,vector,actual,expected})));
+    }
+  }
+  const up=rotate(psxQuaternion([512,1024,0]),[0,1,0]);
+  assert.ok(Math.abs(up[0])<1e-12);assert.ok(Math.abs(up[1]-Math.SQRT1_2)<1e-12);assert.ok(Math.abs(up[2]+Math.SQRT1_2)<1e-12);
+});
+
 function fixture() {
   const jointCount=15,frameStride=104,emrOffset=4,jointOffset=98,frameOffset=172,eddOffset=emrOffset+frameOffset+frameStride,tmdOffset=eddOffset+8,timOffset=tmdOffset+12;
   const timSize=20+16*16*2,emd=Buffer.alloc(timOffset+timSize+20);
