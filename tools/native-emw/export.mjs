@@ -63,7 +63,7 @@ export function readAccessor(base,index) {
   return values;
 }
 
-function rigBinding(base,character,identity) {
+export function rigBinding(base,character,identity) {
   const {json}=base;assert(json.skins?.length===1,'Expected one original character skin');
   assert(json.extras?.source?.replace(/\\/g,'/').toUpperCase().endsWith(`/ENEMY/${identity.characterId}.EMD`),'Character GLB provenance does not match EMW prefix');
   const skin=json.skins[0];assert(skin.joints.length>=character.jointCount,'GLB skin is missing native joints');
@@ -104,7 +104,7 @@ export function appendRootPoseHeight(writer,animation,input,samples,rootNode,cha
   animation.channels.push({sampler,target:{node:rootNode,path:'translation'}});
 }
 
-function removeNativeHand(writer,base,joint=14) {
+export function removeNativeHand(writer,base,joint=14) {
   let removed=0;
   const meshIds=new Set(base.json.nodes.filter(n=>n.skin===0 && n.mesh!==undefined).map(n=>n.mesh));
   for(const meshId of meshIds) {
@@ -141,7 +141,7 @@ function png(width,height,rgba) {
   return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),chunk('IDAT',deflateSync(scan)),chunk('IEND',Buffer.alloc(0))]);
 }
 
-function weaponMesh(writer,emw,character,identity,unitScale) {
+export function weaponMesh(writer,emw,character,identity,unitScale) {
   // Native RE1 draws object0 in place of character object14. Do not concatenate extra objects blindly.
   assert(emw.objects.length===1,'Multiple EMW model objects require explicit native selection');
   const object=emw.objects[0],groups=new Map();
