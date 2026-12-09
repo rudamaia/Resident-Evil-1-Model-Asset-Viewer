@@ -86,7 +86,7 @@ test('corrected derivative preserves complete source mesh/rig/auxiliary joints a
   assert.equal(sha256(f.base),before);assert.equal(output.manifest.baseGlbSha256,before);
   assert.equal(output.manifest.characterGlbSha256,sha256(output.characterGlb));
   assert.equal(output.manifest.clipCount,35);assert.equal(output.manifest.exportedClipCount,34);
-  assert.equal(output.manifest.visualReview,'pending');assert.equal(output.manifest.rootMotionApplied,false);
+  assert.equal(output.manifest.visualReview,'pending');assert.equal(output.manifest.rootMotionApplied,false);assert.equal(output.manifest.rootPoseHeightApplied,true);
   assert.equal(output.manifest.sourceTimingApplied,false);assert.equal(output.manifest.skinJointCount,16);
   for(const key of ['nodes','meshes','skins','materials','scenes'])assert.deepEqual(result.json[key],source.json[key]);
   assert.deepEqual(result.bin.subarray(0,source.bin.length),source.bin);
@@ -95,7 +95,7 @@ test('corrected derivative preserves complete source mesh/rig/auxiliary joints a
   assert.ok(!result.json.animations.some(x=>x.extras.index===2));
   const hit=result.json.animations.find(x=>x.extras.index===1);
   assert.equal(hit.name,'Clip_001_OriginalSource');assert.equal(hit.extras.originalExportClipName,'Clip_001_action');
-  assert.equal(hit.channels.length,15);assert.ok(hit.channels.every(x=>x.target.node!==17));
+  assert.equal(hit.channels.length,16);assert.ok(hit.channels.every(x=>x.target.node!==17));
   assert.deepEqual(hit.extras.sourceAngles[2][0],[424,881,-346]);
   // Independent matrix action on up: PSX applies Z then Y then X, followed
   // by the same coordinate basis conversion as the source geometry.
@@ -106,6 +106,24 @@ test('corrected derivative preserves complete source mesh/rig/auxiliary joints a
   const actual=[2*(qx*qy-qw*qz),1-2*(qx*qx+qz*qz),2*(qy*qz+qw*qx)];
   actual.forEach((v,i)=>assert.ok(Math.abs(v-expected[i])<1e-6));
   assert.ok(actual[1]>.98,'The compound source root must remain upright rather than the old 45-degree roll');
+});
+
+test('human pelvis height uses original rest root and bind shift while keeping all geometry and children unchanged',()=>{
+  const f=fixture();f.bytes.writeInt16LE(-1807,f.emrOffset+10);
+  const frameStart=f.emrOffset+f.bytes.readUInt16LE(f.emrOffset+2),stride=f.bytes.readUInt16LE(f.emrOffset+6);
+  [-1807,-1634,-272].forEach((y,i)=>f.bytes.writeInt16LE(y,frameStart+i*stride+2));
+  const original=readGlb(f.base);original.json.nodes[2].translation=[.25,.75,-.125];
+  const base=new GlbWriter(original).finish(),result=exportCharacterActions(base,parseCharacterActions(f.bytes),'CHAR10');
+  const glb=readGlb(result.characterGlb),clip=glb.json.animations.find(x=>x.extras.index===1);
+  const tracks=clip.channels.filter(x=>x.target.path==='translation');
+  assert.equal(tracks.length,1);assert.equal(tracks[0].target.node,2);
+  const data=readAccessor(glb,clip.samplers[tracks[0].sampler].output);
+  const expected=[.25,.75,-.125,.25,.577,-.125,.25,-.785,-.125];
+  data.forEach((v,i)=>assert.ok(Math.abs(v-expected[i])<1e-6));
+  for(const key of ['nodes','meshes','skins','materials','scenes'])assert.deepEqual(glb.json[key],original.json[key]);
+  assert.deepEqual(clip.extras.psxMovement[2],[13,-17,4]);
+  assert.equal(clip.extras.rootPoseHeightApplied,true);assert.equal(glb.json.extras.rootPoseHeightApplied,true);
+  assert.equal(clip.extras.rootMotionApplied,false);
 });
 
 test('refuses wrong character provenance and incompatible native rest rig',()=>{
@@ -141,7 +159,7 @@ test('CLI reads ISO and raw BIN, emits five reviewed-pending derivatives, and re
       assert.equal(result.status,0,result.stdout+result.stderr);
       const manifest=JSON.parse(await readFile(path.join(out,'character-actions-manifest.json'),'utf8'));
       assert.equal(manifest.exportedCharacters,5);assert.equal(manifest.failures,0);assert.deepEqual(manifest.errors,[]);
-      assert.equal(manifest.rotationOrder,'RxRyRz');assert.equal((await readdir(out)).length,6);
+      assert.equal(manifest.rotationOrder,'RxRyRz');assert.equal(manifest.rootPoseHeightApplied,true);assert.equal((await readdir(out)).length,6);
       assert.ok(manifest.models.every(x=>x.clips[4].name==='Clip_004_OriginalSource'&&x.visualReview==='pending'));
     }
     await rm(path.join(bases,'CHAR11.glb'));

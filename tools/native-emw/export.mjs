@@ -87,6 +87,23 @@ function rigBinding(base,character,identity) {
   return {joints,unitScale};
 }
 
+export function appendRootPoseHeight(writer,animation,input,samples,rootNode,character,unitScale) {
+  // Native Joint_move replaces root local translation with frame Origin.
+  // Preserve the GLB's existing normalization shift by applying only the
+  // source Y difference from the CHARACTER rest root, never an additive
+  // absolute position or accumulated motion. Actor/world movement stays out.
+  const bind=writer.json.nodes[rootNode].translation||[0,0,0];
+  const restY=character.relpos[0][1],values=[];
+  assert(bind.length===3&&bind.every(Number.isFinite)&&Number.isFinite(restY),'Invalid source root binding');
+  for(const pose of samples) {
+    const y=bind[1]-unitScale*(pose.offset[1]-restY);
+    assert(Number.isFinite(y),'Nonfinite source root pose height');
+    values.push(bind[0],y,bind[2]);
+  }
+  const sampler=animation.samplers.push({input,output:writer.accessor(new Float32Array(values),'VEC3'),interpolation:'LINEAR'})-1;
+  animation.channels.push({sampler,target:{node:rootNode,path:'translation'}});
+}
+
 function removeNativeHand(writer,base,joint=14) {
   let removed=0;
   const meshIds=new Set(base.json.nodes.filter(n=>n.skin===0 && n.mesh!==undefined).map(n=>n.mesh));
@@ -165,17 +182,18 @@ export function exportEmw(baseBytes,character,emw,identity,{fps=30}={}) {
     if(!clip.frames.length){record.status='empty-native-header';continue;}
     const poses=clip.frames.map(i=>emw.poses.get(i)),samples=poses.length===1?[poses[0],poses[0]]:poses;
     const times=Float32Array.from(samples,(_,i)=>i/fps),input=writer.accessor(times,'SCALAR',undefined,true);
-    const animation={name:`Clip_${String(clip.index).padStart(3,'0')}_${action||'Unknown'}`,samplers:[],channels:[],extras:{...record,sourceWeapon:`PSX/PLAYERS/${identity.id}.EMW`,characterId:identity.characterId,psxRootOffsets:poses.map(p=>p.offset),psxMovement:poses.map(p=>p.movement),rootMotionApplied:false,rotationOrder:'RxRyRz',timingMode:'uniform-preview-fps',previewFps:fps,sourceTimingApplied:false}};
+    const animation={name:`Clip_${String(clip.index).padStart(3,'0')}_${action||'Unknown'}`,samplers:[],channels:[],extras:{...record,sourceWeapon:`PSX/PLAYERS/${identity.id}.EMW`,characterId:identity.characterId,psxRootOffsets:poses.map(p=>p.offset),psxMovement:poses.map(p=>p.movement),rootPoseHeightApplied:true,rootMotionApplied:false,rotationOrder:'RxRyRz',timingMode:'uniform-preview-fps',previewFps:fps,sourceTimingApplied:false}};
     for(let bone=0;bone<emw.jointCount;bone++) {
       let previous=null;const values=[];
       for(const pose of samples){const q=psxQuaternion(pose.angles[bone]);if(previous&&q.reduce((v,x,i)=>v+x*previous[i],0)<0)q.forEach((x,i)=>q[i]=-x);values.push(...q);previous=q;}
       const sampler=animation.samplers.push({input,output:writer.accessor(new Float32Array(values),'VEC4'),interpolation:'LINEAR'})-1;
       animation.channels.push({sampler,target:{node:joints[bone],path:'rotation'}});
     }
+    appendRootPoseHeight(writer,animation,input,samples,joints[0],character,unitScale);
     writer.json.animations.push(animation);record.name=animation.name;record.status='exported';
   }
   assert(writer.json.animations.length>0,'EMW bank contains no nonempty clips');
-  const provenance={format:'RE1 native EMW export v1',sourceWeapon:`PSX/PLAYERS/${identity.id}.EMW`,sourceCharacter:`PSX/ENEMY/${identity.characterId}.EMD`,sourceEmwSha256:emw.sha256,sourceEmdSha256:character.sha256,baseGlbSha256:sha256(baseBytes),attachmentBone:14,unitScale,removedHandTriangles,skeletonBinding:'source-character-rig',emwFrameOffset:emw.frameOffset,emwJointOffset:emw.jointOffset,embeddedSkeleton:emw.embeddedSkeleton,rotationOrder:'RxRyRz',sourceTimingApplied:false,previewFps:fps,visualReview:'pending'};
+  const provenance={format:'RE1 native EMW export v1',sourceWeapon:`PSX/PLAYERS/${identity.id}.EMW`,sourceCharacter:`PSX/ENEMY/${identity.characterId}.EMD`,sourceEmwSha256:emw.sha256,sourceEmdSha256:character.sha256,baseGlbSha256:sha256(baseBytes),attachmentBone:14,unitScale,sourceRootRestPosition:character.relpos[0],sourceRootBindTranslation:writer.json.nodes[joints[0]].translation||[0,0,0],removedHandTriangles,skeletonBinding:'source-character-rig',emwFrameOffset:emw.frameOffset,emwJointOffset:emw.jointOffset,embeddedSkeleton:emw.embeddedSkeleton,rotationOrder:'RxRyRz',rootPoseHeightApplied:true,rootMotionApplied:false,sourceTimingApplied:false,previewFps:fps,visualReview:'pending'};
   writer.json.extras={...writer.json.extras,...provenance};
   const native=new GlbWriter(),nativeMesh=weaponMesh(native,emw,character,identity,unitScale);
   native.json.nodes=[{name:`${identity.id}_NativeWeapon`,mesh:nativeMesh}];native.json.scenes=[{nodes:[0]}];native.json.scene=0;native.json.extras={...provenance,usage:'Attach at original Bone_14 with identity local transform; replace original joint14 body geometry'};

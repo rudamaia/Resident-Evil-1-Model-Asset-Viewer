@@ -51,7 +51,26 @@ In `GetDataPtr`, the six logical EMD pointers include an implicit first offset o
 
 ## Timing, coordinates and scope
 
-Native EDD frame references encode a low16 pose index and high16 timing/speed word. Both are retained. **Animation timestamps currently use explicit uniform preview FPS (default 30, configurable with `--fps`). Native timing metadata is not applied or certified.** This is recorded in every animation and manifest. Original root offsets and movement values remain metadata because gameplay supplies world movement.
+Native EDD frame references encode a low16 pose index and high16 timing/speed word. Both are retained. **Animation timestamps currently use explicit uniform preview FPS (default 30, configurable with `--fps`). Native timing metadata is not applied or certified.** This is recorded in every animation and manifest.
+
+The original frame's pelvis height is applied as a **local Bone_00 translation**:
+`localY = bindLocalY - unitScale * (frame.Origin.y - character.restRoot.y)`.
+This retains the source GLB normalization shift and original bind hierarchy.
+It replaces an absolute source pose height; it is not added repeatedly each
+frame. Bind X/Z stay unchanged, gameplay owns actor/world movement, and the
+complete original XYZ offsets and movement vectors remain recorded. Batch,
+model and animation evidence states `rootPoseHeightApplied: true` and
+`rootMotionApplied: false`. Model records also include the source rest-root
+position and unchanged GLB bind-root translation used in that equation.
+
+The PC decompilation's [ResetJointTransforms](https://github.com/ecruells/resident-evil-pc-decomp/blob/01730553e0a6430048f9043a5fe3a3de28654208/src/game/EntityModelLoader.cpp)
+initializes joints from their rest positions, while [Joint_move](https://github.com/ecruells/resident-evil-pc-decomp/blob/01730553e0a6430048f9043a5fe3a3de28654208/src/game/PlayerAnimations.cpp)
+replaces the root translation with the source frame Origin. The linked bio-lib
+`DrawFrame` likewise uses source Origin for root height; its extra Speed.y is
+zero in every recovered human frame reviewed. Their treatment of Speed.x/z
+differs, so those components are preserved as evidence and are not applied.
+This local height is required for source crouch/collapse poses to approach the
+floor; actual grounding remains a visual review requirement.
 
 Native source Euler rotations compose **Rx × Ry × Rz**, as documented by [PSn00bSDK's RotMatrix matrix definition](https://github.com/Lameguy64/PSn00bSDK/blob/master/libpsn00b/include/psxgte.h) and implemented in the linked bio-lib `DrawFrame` renderer. The native exporter conjugates that matrix into the original character's `diag(-1,-1,+1)` coordinate basis and keeps quaternion antipodal continuity. Native Unity review exposed that copying the browser exporter's reversed Rz × Ry × Rx order caused severe whole-body roll in the shotgun aim pose. A compound-axis matrix-vector regression now guards this difference. This correction is limited to native EMW export; existing original character GLBs and the browser viewer are unchanged. Regenerated native banks still require visual review before gameplay acceptance.
 

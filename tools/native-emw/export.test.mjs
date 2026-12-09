@@ -122,9 +122,31 @@ test('armed export replaces the native hand, retains compatible skeleton, and em
   assert.equal(armed.json.animations.length,14);assert.equal(out.manifest.removedHandTriangles,1);assert.equal(out.manifest.sourceTimingApplied,false);assert.equal(out.manifest.rotationOrder,'RxRyRz');assert.equal(armed.json.animations[4].extras.index,5);
   assert.deepEqual(readAccessor(armed,armed.json.meshes[0].primitives[0].indices),[0,1,2]);
   const gun=armed.json.nodes.findIndex(n=>n.name==='W03_NativeWeapon');assert.ok(armed.json.nodes[16].children.includes(gun));
-  const fire=armed.json.animations.find(a=>a.extras.index===6);assert.equal(fire.channels.length,15);assert.deepEqual(fire.extras.sourceFrameSpeed,[1,2]);assert.equal(fire.extras.psxRootOffsets[1][0],9);
+  const fire=armed.json.animations.find(a=>a.extras.index===6);assert.equal(fire.channels.length,16);assert.deepEqual(fire.extras.sourceFrameSpeed,[1,2]);assert.equal(fire.extras.psxRootOffsets[1][0],9);
   const r=readAccessor(armed,fire.samplers[14].output);assert.ok(Math.abs(r[6]-Math.SQRT1_2)<1e-6);assert.ok(Math.abs(r[7]-Math.SQRT1_2)<1e-6);
   assert.equal(weapon.json.extras.attachmentBone,14);const p=readAccessor(weapon,weapon.json.meshes[0].primitives[0].attributes.POSITION);assert.ok(Math.abs(p[3]+.03)<1e-6);assert.ok(Math.abs(p[7]+.04)<1e-6);
+});
+test('native root pose height replaces absolute source height without changing bind or horizontal movement',()=>{
+  const f=fixture(),emr=f.emd.readUInt32LE(f.emd.length-16),stride=f.emw.readUInt16LE(6);
+  f.emd.writeInt16LE(-1807,emr+10);
+  f.emw.writeInt16LE(-1807,10);f.emw.writeInt16LE(-1634,10+stride);
+  f.emw.writeInt16LE(2000,8+stride+6);f.emw.writeInt16LE(-900,8+stride+8);
+  f.emw.writeInt16LE(-1500,8+stride+10);
+  const source=readGlb(f.base);source.json.nodes[2].translation=[.25,.75,-.125];
+  const base=new GlbWriter(source).finish(),c=parseCharacterEmd(f.emd),w=parseEmw(f.emw,c);
+  const out=exportEmw(base,c,w,weaponIdentity('W03.EMW')),glb=readGlb(out.characterGlb);
+  const fire=glb.json.animations.find(a=>a.extras.index===6),translations=fire.channels.filter(c=>c.target.path==='translation');
+  assert.equal(translations.length,1);assert.equal(translations[0].target.node,2);
+  const positions=readAccessor(glb,fire.samplers[translations[0].sampler].output),expected=[.25,.75,-.125,.25,.577,-.125];
+  positions.forEach((v,i)=>assert.ok(Math.abs(v-expected[i])<1e-6));
+  assert.deepEqual(glb.json.skins,source.json.skins);
+  for(let i=2;i<17;i++)assert.deepEqual(glb.json.nodes[i].translation,source.json.nodes[i].translation);
+  assert.deepEqual(fire.extras.psxMovement[1],[2000,-900,-1500]);
+  assert.equal(out.manifest.rootPoseHeightApplied,true);assert.equal(out.manifest.rootMotionApplied,false);
+  assert.equal(fire.extras.rootPoseHeightApplied,true);assert.equal(fire.extras.rootMotionApplied,false);
+  const hold=glb.json.animations.find(a=>a.extras.index===7),holdChannel=hold.channels.find(c=>c.target.path==='translation');
+  const repeated=readAccessor(glb,hold.samplers[holdChannel.sampler].output);
+  assert.deepEqual(repeated.slice(0,3),repeated.slice(3,6));
 });
 test('rejects invalid offsets, out-of-range pose references, wrong rig, unsupported primitives and truncation',()=>{
   const f=fixture(),c=parseCharacterEmd(f.emd);
@@ -146,7 +168,7 @@ test('CLI reads both 2048 ISO and raw Mode2 BIN; malformed inputs produce explic
       const discPath=path.join(root,raw?'source.bin':'source.iso');await writeFile(discPath,isoFixture(f.emd,f.emw,raw));
       const reader=openDisc(discPath);try{assert.equal(reader.entries.length,2);assert.deepEqual(reader.read(reader.entries.find(e=>/EMW/.test(e.path))),f.emw);}finally{reader.close();}
       const out=path.join(root,raw?'raw-out':'iso-out'),run=spawnSync(process.execPath,[fileURLToPath(new URL('../export-emw.mjs',import.meta.url)),'--disc',discPath,'--base-glbs',bases,'--out',out],{encoding:'utf8'});assert.equal(run.status,0,run.stdout+run.stderr);
-      const report=JSON.parse(await readFile(path.join(out,'emw-manifest.json'),'utf8'));assert.equal(report.exportedBanks,1);assert.equal(report.failures,0);assert.equal(report.models[0].clips[6].action,'Fire');assert.equal(report.models[0].clips[14].action,'Reload');
+      const report=JSON.parse(await readFile(path.join(out,'emw-manifest.json'),'utf8'));assert.equal(report.exportedBanks,1);assert.equal(report.failures,0);assert.equal(report.rootPoseHeightApplied,true);assert.equal(report.rootMotionApplied,false);assert.equal(report.models[0].clips[6].action,'Fire');assert.equal(report.models[0].clips[14].action,'Reload');
     }
     await writeFile(path.join(root,'CHAR10.EMD'),f.emd);await writeFile(path.join(root,'W03.EMW'),Buffer.alloc(20));
     const out=path.join(root,'bad'),run=spawnSync(process.execPath,[fileURLToPath(new URL('../export-emw.mjs',import.meta.url)),'--emd',path.join(root,'CHAR10.EMD'),'--emw',path.join(root,'W03.EMW'),'--base-glb',path.join(bases,'CHAR10.glb'),'--out',out],{encoding:'utf8'});assert.equal(run.status,2);const report=JSON.parse(await readFile(path.join(out,'emw-manifest.json'),'utf8'));assert.equal(report.exportedBanks,0);assert.equal(report.errors.length,1);

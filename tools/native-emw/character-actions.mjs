@@ -4,7 +4,7 @@ import {readFile,readdir,mkdir,writeFile,rename} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseCharacterEmd,range,sha256,psxQuaternion} from './decode.mjs';
-import {GlbWriter,readGlb,readAccessor} from './export.mjs';
+import {GlbWriter,readGlb,readAccessor,appendRootPoseHeight} from './export.mjs';
 import {openDisc} from './iso.mjs';
 
 export const CHARACTER_IDS=Object.freeze(['CHAR10','CHAR11','CHAR12','CHAR13','EM1024']);
@@ -112,7 +112,7 @@ export function exportCharacterActions(baseBytes,character,id,{fps=30}={}) {
     const input=writer.accessor(Float32Array.from(samples,(_,i)=>i/fps),'SCALAR',undefined,true);
     const animation={name:record.name,samplers:[],channels:[],extras:{...record,
       sourceCharacter:`PSX/ENEMY/${id}.EMD`,rotationOrder:'RxRyRz',timingMode:'uniform-preview-fps',
-      previewFps:fps,sourceTimingApplied:false,rootMotionApplied:false}};
+      previewFps:fps,sourceTimingApplied:false,rootPoseHeightApplied:true,rootMotionApplied:false}};
     for(let bone=0;bone<character.jointCount;bone++) {
       const values=[];let previous=null;
       for(const pose of samples) {
@@ -124,15 +124,16 @@ export function exportCharacterActions(baseBytes,character,id,{fps=30}={}) {
         output:writer.accessor(new Float32Array(values),'VEC4'),interpolation:'LINEAR'})-1;
       animation.channels.push({sampler,target:{node:rig.joints[bone],path:'rotation'}});
     }
+    appendRootPoseHeight(writer,animation,input,samples,rig.joints[0],character,rig.unitScale);
     writer.json.animations.push(animation);
   }
   assert(writer.json.animations.length>0,'Original EMD contains no nonempty animation clips');
   const provenance={format:'RE1 corrected character actions v1',id,sourceCharacter:`PSX/ENEMY/${id}.EMD`,
     sourceEmdSha256:character.sha256,baseGlbSha256:sha256(baseBytes),rotationOrder:'RxRyRz',
-    sourceTimingApplied:false,rootMotionApplied:false,previewFps:fps,visualReview:'pending',
+    sourceTimingApplied:false,rootPoseHeightApplied:true,rootMotionApplied:false,previewFps:fps,visualReview:'pending',
     nativeJointCount:character.jointCount,skinJointCount:rig.skinJointCount,
     sourceFrameOffset:character.frameOffset,sourceFrameStride:character.frameStride,
-    unitScale:rig.unitScale,geometryPreserved:true,skeletonBinding:'unchanged-source-character-rig'};
+    unitScale:rig.unitScale,sourceRootRestPosition:character.relpos[0],sourceRootBindTranslation:writer.json.nodes[rig.joints[0]].translation||[0,0,0],geometryPreserved:true,skeletonBinding:'unchanged-source-character-rig'};
   writer.json.extras={...writer.json.extras,...provenance};
   const characterGlb=writer.finish();
   return {characterGlb,manifest:{...provenance,characterGlbSha256:sha256(characterGlb),outputBytes:characterGlb.length,
@@ -142,7 +143,7 @@ export function exportCharacterActions(baseBytes,character,id,{fps=30}={}) {
 
 const usage=`Usage: node tools/native-emw/character-actions.mjs --disc /path/source.bin --base-glbs /path/LocalRE1/Source --out /path/LocalRE1/CharacterActions [--models CHAR10,CHAR11,CHAR12,CHAR13,EM1024] [--fps 30]
 Read-only bounded source disc access. Writes new full-body source-action derivatives and an evidence manifest.
-Original speed words, raw angles and root offsets remain recorded; uniform preview timing and omitted root motion are explicit.`;
+Original speed words, raw angles and root offsets remain recorded; source pelvis height is applied without actor/world root motion.`;
 function parseArgs(values) {
   const result={fps:30},allowed=new Set(['disc','base-glbs','out','models','fps']);
   for(let i=0;i<values.length;i++) {
@@ -193,7 +194,7 @@ export async function main(argv=process.argv.slice(2)) {
     }
     const manifest={format:'RE1 corrected character actions batch v1',generatedAt:new Date().toISOString(),
       disc:path.basename(cfg.disc),discLayout:disc.layout,requestedModels:cfg.models,
-      previewFps:cfg.fps,rotationOrder:'RxRyRz',sourceTimingApplied:false,rootMotionApplied:false,
+      previewFps:cfg.fps,rotationOrder:'RxRyRz',sourceTimingApplied:false,rootPoseHeightApplied:true,rootMotionApplied:false,
       visualReview:'pending',exportedCharacters:models.length,failures:errors.length,models,errors};
     await atomic(path.join(cfg.out,'character-actions-manifest.json'),JSON.stringify(manifest,null,2)+'\n');
     if(errors.length)process.exitCode=2;return manifest;
