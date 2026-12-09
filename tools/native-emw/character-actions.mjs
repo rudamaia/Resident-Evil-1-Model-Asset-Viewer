@@ -49,7 +49,6 @@ export function parseCharacterActions(input) {
 }
 
 function requireOriginalRig(base,character,id) {
-  assert(CHARACTER_IDS.includes(id),`Unsupported corrected character ${id}`);
   const {json}=base,skin=json.skins?.[0];
   assert(json.skins?.length===1&&skin.joints?.length>=character.jointCount,
     'Corrected character needs all native joints and original auxiliary skin entries');
@@ -87,7 +86,19 @@ function requireOriginalRig(base,character,id) {
   return {joints,unitScale,skinJointCount:skin.joints.length};
 }
 
-export function exportCharacterActions(baseBytes,character,id,{fps=30}={}) {
+export function exportCharacterActions(baseBytes,character,id,options={}) {
+  assert(CHARACTER_IDS.includes(id),`Unsupported corrected character ${id}`);
+  return exportActionBank(baseBytes,character,id,options);
+}
+
+// A separate bounded caller owns NPC body-compatibility proof and provenance.
+// The original five-character API/CLI and its output bytes remain unchanged.
+export function exportNpcCharacterActionBank(baseBytes,character,id,options={}) {
+  assert(id==='EM1022'||id==='EM1023',`Unsupported corrected NPC character ${id}`);
+  return exportActionBank(baseBytes,character,id,options);
+}
+
+function exportActionBank(baseBytes,character,id,{fps=30}={}) {
   assert(Number.isFinite(fps)&&fps>0&&fps<=240,'Preview FPS must be between 0 and 240');
   const base=readGlb(baseBytes),rig=requireOriginalRig(base,character,id),writer=new GlbWriter(base);
   const originalNames=new Map();
