@@ -47,6 +47,8 @@ Filename prefixes identify matching body geometry: **W0 Chris/CHAR10, W1 Jill/CH
 
 The normal player EMD bank is different: EMD002/003 are backward movements in the community implementation, and EMD032 is rocket-launcher aim. They must not be treated as generic forward gait/pistol readiness merely because their rendered poses look plausible.
 
+In `GetDataPtr`, the six logical EMD pointers include an implicit first offset of zero; the stored footer has only five u32 words (20 bytes). EMW likewise has two stored u32 words (8 bytes), for EDD and TMD, with implicit EMR offset zero. Payloads can end directly at these boundaries. The real USA source recovery exposed this distinction, and exact-boundary fixtures now cover TIM pixels and the final TMD polygon without relaxing corruption checks.
+
 ## Timing, coordinates and scope
 
 Native EDD frame references encode a low16 pose index and high16 timing/speed word. Both are retained. **Animation timestamps currently use explicit uniform preview FPS (default 30, configurable with `--fps`). Native timing metadata is not applied or certified.** This is recorded in every animation and manifest. Original root offsets and movement values remain metadata because gameplay supplies world movement. Source Euler rotations use the same PSX-to-glTF quaternion conversion as the original exporter, including antipodal continuity.

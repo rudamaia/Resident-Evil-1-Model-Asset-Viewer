@@ -12,7 +12,7 @@ import {openDisc} from './iso.mjs';
 // Completely synthetic binary records, containing no source game data.
 function fixture() {
   const jointCount=15,frameStride=104,emrOffset=4,jointOffset=98,frameOffset=172,eddOffset=emrOffset+frameOffset+frameStride,tmdOffset=eddOffset+8,timOffset=tmdOffset+12;
-  const timSize=20+16*16*2,emd=Buffer.alloc(timOffset+timSize+24);
+  const timSize=20+16*16*2,emd=Buffer.alloc(timOffset+timSize+20);
   emd.writeUInt16LE(jointOffset,emrOffset);emd.writeUInt16LE(frameOffset,emrOffset+2);emd.writeUInt16LE(jointCount,emrOffset+4);emd.writeUInt16LE(frameStride,emrOffset+6);
   for(let i=1;i<15;i++){emd.writeInt16LE(10*i,emrOffset+8+i*6);emd.writeInt16LE(20*i,emrOffset+8+i*6+2);emd.writeInt16LE(3*i,emrOffset+8+i*6+4);}
   emd.writeUInt16LE(14,emrOffset+jointOffset);emd.writeUInt16LE(60,emrOffset+jointOffset+2);
@@ -21,7 +21,7 @@ function fixture() {
   for(let i=0;i<256;i++)emd.writeUInt16LE(31,timOffset+20+i*2);
   emd.writeUInt32LE(emrOffset,emd.length-16);emd.writeUInt32LE(eddOffset,emd.length-12);emd.writeUInt32LE(tmdOffset,emd.length-8);emd.writeUInt32LE(timOffset,emd.length-4);
   const frameRefs=Array.from({length:15},(_,i)=>i===4?[]:i===7?[1]:[0,1]);
-  const we=8+2*frameStride,wt=we+60+frameRefs.reduce((n,f)=>n+f.length*4,0),emw=Buffer.alloc(wt+92+12);
+  const we=8+2*frameStride,wt=we+60+frameRefs.reduce((n,f)=>n+f.length*4,0),emw=Buffer.alloc(wt+92+8);
   emw.writeUInt16LE(8,2);emw.writeUInt16LE(15,4);emw.writeUInt16LE(frameStride,6);
   emw.writeInt16LE(1024,8+frameStride+12+14*6+4);emw.writeInt16LE(9,8+frameStride);
   let frameCursor=60;
@@ -52,6 +52,15 @@ function isoFixture(emd,emw,raw=false) {
 test('native headers retain clip indices, source timing words and source pose offsets',()=>{
   const f=fixture(),character=parseCharacterEmd(f.emd),emw=parseEmw(f.emw,character);
   assert.equal(character.jointCount,15);assert.equal(emw.clips.length,15);assert.deepEqual(emw.clips[4],{index:4,frames:[],speed:[]});assert.equal(emw.clips[5].index,5);assert.deepEqual(emw.clips[6].speed,[1,2]);assert.equal(emw.poses.get(1).offset[0],9);
+});
+test('EMD and EMW payloads end at their stored five-word and two-word footers',()=>{
+  const f=fixture(),c=parseCharacterEmd(f.emd),w=parseEmw(f.emw,c);
+  assert.equal(c.footerOffset,f.emd.length-20);assert.equal(c.texture.pixels.at(-1),31);
+  assert.equal(w.footerOffset,f.emw.length-8);assert.deepEqual(w.objects[0].polygons[0].indices,[0,1,2]);
+  const oversized=Buffer.from(f.emd);oversized.writeUInt32LE(oversized.readUInt32LE(c.timOffset+8)+4,c.timOffset+8);
+  assert.throws(()=>parseCharacterEmd(oversized),/TIM image block: out of bounds/);
+  const oversizedPrimitive=Buffer.from(f.emw);oversizedPrimitive[f.poly+1]++;
+  assert.throws(()=>parseEmw(oversizedPrimitive,c),/TMD primitive payload: out of bounds/);
 });
 test('community names are scoped to bank type and file prefix',()=>{
   assert.equal(communityAction(3,14),'Reload');assert.equal(communityAction(7,14),null);assert.equal(communityAction(1,7),'FireUp');assert.equal(communityAction(5,14),'Fire');assert.equal(communityAction(8,6),null);assert.equal(weaponIdentity('PSX/PLAYERS/W23.EMW').characterId,'CHAR12');assert.throws(()=>weaponIdentity('W43.EMW'),/Unsupported character/);

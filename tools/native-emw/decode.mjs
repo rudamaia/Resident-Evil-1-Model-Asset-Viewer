@@ -36,10 +36,12 @@ export function communityAction(suffix, index) {
 }
 
 export function parseCharacterEmd(input) {
-  const b = Buffer.from(input);
-  range(b, b.length - 24, 24, 'EMD footer');
+  const b = Buffer.from(input), footer=b.length-20;
+  // bio-lib GetDataPtr has six logical pointers, but entry 0 is implicit.
+  // Only five u32 offsets are stored. TIM pixels may end exactly at this footer.
+  range(b, footer, 20, 'EMD footer');
   const emrOffset = u32(b,b.length-16), eddOffset = u32(b,b.length-12), tmdOffset = u32(b,b.length-8), timOffset = u32(b,b.length-4);
-  if (!(emrOffset < eddOffset && eddOffset < tmdOffset && tmdOffset < timOffset && timOffset < b.length-24)) fail('Invalid EMD section ordering');
+  if (!(emrOffset < eddOffset && eddOffset < tmdOffset && tmdOffset < timOffset && timOffset < footer)) fail('Invalid EMD section ordering');
   range(b,emrOffset,8,'EMD skeleton header',eddOffset);
   const jointOffset=u16(b,emrOffset), frameOffset=u16(b,emrOffset+2), jointCount=u16(b,emrOffset+4), frameStride=u16(b,emrOffset+6);
   if (jointCount !== 15) fail(`Unsupported RE1 player skeleton: ${jointCount} joints (expected 15)`);
@@ -62,12 +64,13 @@ export function parseCharacterEmd(input) {
   const seen=new Set();
   function visit(i) { if (seen.has(i)) fail('Cyclic EMD skeleton'); seen.add(i); children[i].forEach(visit); }
   visit(0); if(seen.size!==jointCount) fail('Disconnected EMD skeleton');
-  return {sha256:sha256(b),jointCount,relpos,parents,children,frameStride,emrOffset,eddOffset,tmdOffset,timOffset,texture:parseTim(b,timOffset,b.length-24)};
+  return {sha256:sha256(b),jointCount,relpos,parents,children,frameStride,emrOffset,eddOffset,tmdOffset,timOffset,footerOffset:footer,texture:parseTim(b,timOffset,footer)};
 }
 
 export function parseEmw(input, character) {
-  const b=Buffer.from(input), footer=b.length-12;
-  range(b,footer,12,'EMW footer');
+  // EMR offset 0 is implicit; only EDD and TMD offsets are stored at EOF.
+  const b=Buffer.from(input), footer=b.length-8;
+  range(b,footer,8,'EMW footer');
   const eddOffset=u32(b,b.length-8), tmdOffset=u32(b,b.length-4);
   if (!(8<=eddOffset && eddOffset<tmdOffset && tmdOffset<footer)) fail('Invalid EMW section ordering');
   const jointOffset=u16(b,0), frameOffset=u16(b,2), jointCount=u16(b,4), frameStride=u16(b,6);
@@ -97,7 +100,7 @@ export function parseEmw(input, character) {
     // Keep empty headers at their native index; callers may skip emitting a zero-key glTF animation.
     clips.push({index,frames,speed});
   }
-  return {sha256:sha256(b),jointCount,frameStride,frameOffset,eddOffset,tmdOffset,footerPrefix:u32(b,footer),clips,poses,objects:parseTmd(b,tmdOffset,footer)};
+  return {sha256:sha256(b),jointCount,frameStride,frameOffset,eddOffset,tmdOffset,footerOffset:footer,clips,poses,objects:parseTmd(b,tmdOffset,footer)};
 }
 
 export function parseTmd(b,offset,limit=b.length) {
