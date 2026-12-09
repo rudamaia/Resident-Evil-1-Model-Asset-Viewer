@@ -170,6 +170,23 @@ class RecoveryTests(unittest.TestCase):
             self.assertTrue(report["source"]["containerHashesVerified"])
             self.assertFalse(report["source"]["sourceDiscIndependentlyRehashed"])
             self.assertTrue(all(not row["gameplayApproved"] for row in report["slots"]))
+            empty = {"path": "PSX/STAGE1/ROOM1010.RDT", "bytes": 0,
+                     "sha256": hashlib.sha256(b"").hexdigest(), "reason": "empty-native-container"}
+            damaged = {"path": "PSX/STAGE1/ROOM1020.RDT", "bytes": 12,
+                       "sha256": hashlib.sha256(b"truncated123").hexdigest(),
+                       "reason": "native-bank-format", "error": "Truncated RDT header"}
+            doc.update(omitted=[empty], unresolved=[damaged], sourceScanCompleted=True, selectedNativeEntries=4)
+            manifest.write_text(json.dumps(doc))
+            with self.assertRaisesRegex(ValueError, "status hides unresolved"):
+                sfx.Containers(root, manifest)
+            doc["status"] = "staged-with-unresolved-containers-awaiting-core01-decode"
+            manifest.write_text(json.dumps(doc))
+            partial = sfx.recover(sfx.Containers(root, manifest), root / "partial", mapping)
+            self.assertEqual(partial["status"], "recovered-with-unresolved-containers")
+            self.assertEqual(partial["slotCount"], 49)
+            self.assertEqual(partial["errors"], [{"phase": "source-staging", **damaged}])
+            self.assertEqual(partial["omitted"], [{"phase": "source-staging", **empty}])
+            self.assertEqual(partial["source"]["stagingUnresolvedContainers"], 1)
             doc["banks"][1]["slices"][0]["offset"] = len(source_rdt)
             manifest.write_text(json.dumps(doc))
             with self.assertRaisesRegex(ValueError, "bounds/hash"):

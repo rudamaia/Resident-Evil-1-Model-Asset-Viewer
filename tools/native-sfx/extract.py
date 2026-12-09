@@ -170,8 +170,10 @@ class Containers:
         require(sum(row["bytes"] for row in self.entries.values()) <= MAX_INPUT_BYTES,
                 "Staged source inventory exceeds total input budget")
         self.banks = None
+        self.staging_omitted, self.staging_unresolved = [], []
         if doc["schema"] == 2:
-            require(doc.get("status") == "staged-audio-only-awaiting-core01-decode"
+            require(doc.get("status") in ("staged-audio-only-awaiting-core01-decode",
+                                          "staged-with-unresolved-containers-awaiting-core01-decode")
                     and doc.get("sourceDiscHashVerifiedBefore") is True
                     and doc.get("sourceDiscHashVerifiedAfter") is True
                     and doc.get("originalSourcesChanged") is False
@@ -216,10 +218,36 @@ class Containers:
                             and by_role["header"]["offset"] + by_role["header"]["bytes"] <= by_role["body"]["offset"],
                             "RDT staged audio ranges overlap or violate native ordering")
                 self.banks[path] = row
+            self.staging_omitted, self.staging_unresolved = doc.get("omitted", []), doc.get("unresolved", [])
+            require(isinstance(self.staging_omitted, list) and isinstance(self.staging_unresolved, list),
+                    "Invalid source staging diagnostics")
+            diagnostics = self.staging_omitted + self.staging_unresolved
+            identities = set(self.banks)
+            for row in diagnostics:
+                require(isinstance(row, dict) and HASH.fullmatch(row.get("sha256", ""))
+                        and type(row.get("bytes")) is int and 0 <= row["bytes"] <= MAX_CONTAINER
+                        and isinstance(row.get("reason"), str) and row["reason"],
+                        "Invalid source staging diagnostic identity")
+                path = str(safe_path(row["path"])).upper()
+                require(path not in identities, "Duplicate staging diagnostic identity")
+                identities.add(path)
+            require(len(identities) <= 2000, "Source staging diagnostic count exceeds native bank budget")
+            partial = bool(self.staging_unresolved)
+            require(doc["status"] == ("staged-with-unresolved-containers-awaiting-core01-decode" if partial
+                                      else "staged-audio-only-awaiting-core01-decode"),
+                    "Source staging status hides unresolved containers")
+            if "sourceScanCompleted" in doc or partial:
+                require(doc.get("sourceScanCompleted") is True
+                        and doc.get("selectedNativeEntries") == len(identities),
+                        "Source staging native inventory coverage mismatch")
         self.provenance = {"kind": "staged-containers", "manifestSha256": sha(raw),
                            "declaredSourceDiscSha256": doc["sourceDiscSha256"],
                            "sourceDiscIndependentlyRehashed": False, "containerHashesVerified": False,
                            "stagingSchema": doc["schema"]}
+        if doc["schema"] == 2:
+            self.provenance.update(stagingStatus=doc["status"],
+                                   stagingOmittedContainers=len(self.staging_omitted),
+                                   stagingUnresolvedContainers=len(self.staging_unresolved))
 
     def read(self, path):
         row = self.entries[path.upper()]
@@ -455,7 +483,9 @@ def recover(source, output, mapping):
               "pitchPolicy": "Audition uses native tone minimum note; event-specific playback pitch is unverified",
               "envelopePolicy": "Native program/tone records and ADSR registers are preserved, not rendered into previews",
               "candidateMap": {k: v for k, v in map_doc.items() if k != "rows"},
-              "containers": [], "samples": [], "slots": [], "omitted": [], "errors": []}
+              "containers": [], "samples": [], "slots": [],
+              "omitted": [{"phase": "source-staging", **row} for row in getattr(source, "staging_omitted", [])],
+              "errors": [{"phase": "source-staging", **row} for row in getattr(source, "staging_unresolved", [])]}
     decoded, produced, sample_by_id = {}, 0, {}
     try:
         staged_banks = getattr(source, "banks", None)
