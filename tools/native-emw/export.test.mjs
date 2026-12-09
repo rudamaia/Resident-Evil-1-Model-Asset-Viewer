@@ -119,7 +119,7 @@ test('community names are scoped to bank type and file prefix',()=>{
 });
 test('armed export replaces the native hand, retains compatible skeleton, and emits exact bank channels',()=>{
   const f=fixture(),c=parseCharacterEmd(f.emd),emw=parseEmw(f.emw,c),out=exportEmw(f.base,c,emw,weaponIdentity('W03.EMW')),armed=readGlb(out.characterGlb),weapon=readGlb(out.weaponGlb);
-  assert.equal(armed.json.animations.length,14);assert.equal(out.manifest.removedHandTriangles,1);assert.equal(out.manifest.sourceTimingApplied,false);assert.equal(armed.json.animations[4].extras.index,5);
+  assert.equal(armed.json.animations.length,14);assert.equal(out.manifest.removedHandTriangles,1);assert.equal(out.manifest.sourceTimingApplied,false);assert.equal(out.manifest.rotationOrder,'RxRyRz');assert.equal(armed.json.animations[4].extras.index,5);
   assert.deepEqual(readAccessor(armed,armed.json.meshes[0].primitives[0].indices),[0,1,2]);
   const gun=armed.json.nodes.findIndex(n=>n.name==='W03_NativeWeapon');assert.ok(armed.json.nodes[16].children.includes(gun));
   const fire=armed.json.animations.find(a=>a.extras.index===6);assert.equal(fire.channels.length,15);assert.deepEqual(fire.extras.sourceFrameSpeed,[1,2]);assert.equal(fire.extras.psxRootOffsets[1][0],9);

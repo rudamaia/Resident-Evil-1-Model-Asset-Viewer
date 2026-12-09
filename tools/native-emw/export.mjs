@@ -165,7 +165,7 @@ export function exportEmw(baseBytes,character,emw,identity,{fps=30}={}) {
     if(!clip.frames.length){record.status='empty-native-header';continue;}
     const poses=clip.frames.map(i=>emw.poses.get(i)),samples=poses.length===1?[poses[0],poses[0]]:poses;
     const times=Float32Array.from(samples,(_,i)=>i/fps),input=writer.accessor(times,'SCALAR',undefined,true);
-    const animation={name:`Clip_${String(clip.index).padStart(3,'0')}_${action||'Unknown'}`,samplers:[],channels:[],extras:{...record,sourceWeapon:`PSX/PLAYERS/${identity.id}.EMW`,characterId:identity.characterId,psxRootOffsets:poses.map(p=>p.offset),psxMovement:poses.map(p=>p.movement),rootMotionApplied:false,timingMode:'uniform-preview-fps',previewFps:fps,sourceTimingApplied:false}};
+    const animation={name:`Clip_${String(clip.index).padStart(3,'0')}_${action||'Unknown'}`,samplers:[],channels:[],extras:{...record,sourceWeapon:`PSX/PLAYERS/${identity.id}.EMW`,characterId:identity.characterId,psxRootOffsets:poses.map(p=>p.offset),psxMovement:poses.map(p=>p.movement),rootMotionApplied:false,rotationOrder:'RxRyRz',timingMode:'uniform-preview-fps',previewFps:fps,sourceTimingApplied:false}};
     for(let bone=0;bone<emw.jointCount;bone++) {
       let previous=null;const values=[];
       for(const pose of samples){const q=psxQuaternion(pose.angles[bone]);if(previous&&q.reduce((v,x,i)=>v+x*previous[i],0)<0)q.forEach((x,i)=>q[i]=-x);values.push(...q);previous=q;}
@@ -175,7 +175,7 @@ export function exportEmw(baseBytes,character,emw,identity,{fps=30}={}) {
     writer.json.animations.push(animation);record.name=animation.name;record.status='exported';
   }
   assert(writer.json.animations.length>0,'EMW bank contains no nonempty clips');
-  const provenance={format:'RE1 native EMW export v1',sourceWeapon:`PSX/PLAYERS/${identity.id}.EMW`,sourceCharacter:`PSX/ENEMY/${identity.characterId}.EMD`,sourceEmwSha256:emw.sha256,sourceEmdSha256:character.sha256,baseGlbSha256:sha256(baseBytes),attachmentBone:14,unitScale,removedHandTriangles,skeletonBinding:'source-character-rig',emwFrameOffset:emw.frameOffset,emwJointOffset:emw.jointOffset,embeddedSkeleton:emw.embeddedSkeleton,sourceTimingApplied:false,previewFps:fps,visualReview:'pending'};
+  const provenance={format:'RE1 native EMW export v1',sourceWeapon:`PSX/PLAYERS/${identity.id}.EMW`,sourceCharacter:`PSX/ENEMY/${identity.characterId}.EMD`,sourceEmwSha256:emw.sha256,sourceEmdSha256:character.sha256,baseGlbSha256:sha256(baseBytes),attachmentBone:14,unitScale,removedHandTriangles,skeletonBinding:'source-character-rig',emwFrameOffset:emw.frameOffset,emwJointOffset:emw.jointOffset,embeddedSkeleton:emw.embeddedSkeleton,rotationOrder:'RxRyRz',sourceTimingApplied:false,previewFps:fps,visualReview:'pending'};
   writer.json.extras={...writer.json.extras,...provenance};
   const native=new GlbWriter(),nativeMesh=weaponMesh(native,emw,character,identity,unitScale);
   native.json.nodes=[{name:`${identity.id}_NativeWeapon`,mesh:nativeMesh}];native.json.scenes=[{nodes:[0]}];native.json.scene=0;native.json.extras={...provenance,usage:'Attach at original Bone_14 with identity local transform; replace original joint14 body geometry'};

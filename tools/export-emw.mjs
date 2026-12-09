@@ -48,7 +48,7 @@ async function main() {
         results.push({...output.manifest,characterFile,weaponFile});console.log(`${stem}: ${output.manifest.exportedClipCount}/${output.manifest.clipCount} clips; native joint14 weapon exported`);
       }catch(error){errors.push({weapon:job.identity.id,error:String(error.message||error)});console.error(`${job.identity.id}: ${error.message||error}`);}
     }
-    const manifest={format:'RE1 native EMW batch v1',generatedAt:new Date().toISOString(),disc:cfg.disc?path.basename(cfg.disc):null,discLayout:disc?.layout||null,previewFps:cfg.fps,sourceTimingApplied:false,visualReview:'pending',exportedBanks:results.length,failures:errors.length,models:results,errors};
+    const manifest={format:'RE1 native EMW batch v1',generatedAt:new Date().toISOString(),disc:cfg.disc?path.basename(cfg.disc):null,discLayout:disc?.layout||null,previewFps:cfg.fps,rotationOrder:'RxRyRz',sourceTimingApplied:false,visualReview:'pending',exportedBanks:results.length,failures:errors.length,models:results,errors};
     await atomic(path.join(cfg.out,'emw-manifest.json'),JSON.stringify(manifest,null,2)+'\n');
     console.log(`Exported ${results.length} weapon banks; ${errors.length} failures. Visual review and original timing validation remain pending.`);
     if(errors.length)process.exitCode=2;
