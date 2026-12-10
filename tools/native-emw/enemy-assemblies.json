@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "description": "Explicit auxiliary assembly for corrected original enemy derivatives. Unknown auxiliary objects remain unchanged and visibly unreviewed.",
+  "attachments": [
+    {
+      "id": "tyrant-heart-joint1",
+      "modelIds": [
+        "EM100C",
+        "EM1010",
+        "EM110C",
+        "EM1110"
+      ],
+      "expectedNativeJointCount": 15,
+      "sourceObjectIndex": 15,
+      "parentJoint": 1,
+      "sourceTranslation": [
+        312,
+        -760,
+        -287
+      ],
+      "sourceRotation": [
+        0,
+        0,
+        0
+      ],
+      "restScale": 1,
+      "evidence": "https://github.com/ecruells/resident-evil-pc-decomp/blob/01730553e0a6430048f9043a5fe3a3de28654208/src/game/entities/Tyrant.cpp",
+      "evidenceSymbols": [
+        "tyrant_init",
+        "tyrant_draw_heart"
+      ],
+      "scope": "PC native Tyrant assembly reference applied to the corresponding PSX owned source object15 and joint1 after exact rig/geometry validation. EITR keeps the source-sized heart attached; native procedural pulse and scripted heart drop are not reproduced. PSX/EITR original Unity image review remains required."
+    }
+  ]
+}
