@@ -193,7 +193,7 @@ function exportActionBank(baseBytes,character,id,{fps=30,assemblies=ENEMY_ASSEMB
     const poses=clip.frames.map(index=>character.poses.get(index));
     assert(poses.every(Boolean),`Missing decoded original pose in clip ${clip.index}`);
     const record={
-      index:clip.index,frames:poses.length,name:`Clip_${String(clip.index).padStart(3,'0')}_OriginalSource`,
+      index:clip.index,frames:poses.length,name:originalNames.get(clip.index)||`Clip_${String(clip.index).padStart(3,'0')}_OriginalSource`,
       originalExportClipName:originalNames.get(clip.index)||null,
       status:poses.length?'exported':'empty-native-header',classification:'unreviewed-corrected-original-source',
       sourceFrameIndices:clip.frames,sourceFrameSpeed:clip.speed,

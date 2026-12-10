@@ -99,6 +99,7 @@ test('corrected source keeps geometry/native joints, preserves timing metadata a
   assert.deepEqual(glb.bin.subarray(0,base.bin.length),base.bin);
   assert.deepEqual(m.remainingStaticUnmappedObjects,[16]);assert.deepEqual(m.auxiliaryAttachments,[]);
   const clip=glb.json.animations[0],track=clip.channels.find(c=>c.target.path==='translation');
+  assert.equal(clip.name,'Clip_000_action');assert.equal(clip.extras.originalExportClipName,clip.name);
   assert.equal(clip.channels.length,17);assert.equal(track.target.node,2);
   assert.deepEqual(clip.extras.sourceFrameIndices,[0,1,2]);assert.deepEqual(clip.extras.psxMovement[2],[13,-17,4]);
   const root=readAccessor(glb,clip.samplers[track.sampler].output);

@@ -28,6 +28,10 @@ The bounded decoder accepts native skeletons with up to 64 connected joints,
 checks parent graphs and section/frame bounds, and retains every native header,
 source frame reference, unsigned high16 word, signed Euler triple, root offset
 and movement vector. All source rotations use the existing `RxRyRz` helper.
+Each existing source clip name is retained in its corrected bank; the bank path
+and hashes distinguish it from the legacy asset without breaking own-source
+Death/GroundMove identity guards. Newly recovered headers without a legacy name
+use `Clip_###_OriginalSource` and remain explicitly unreviewed.
 Source vertical root position is applied relative to the source rest root and
 the legacy normalization shift. Actor movement and horizontal root motion remain
 game-owned. Empty native headers remain explicit records, never invented clips.
